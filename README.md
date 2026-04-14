@@ -25,13 +25,38 @@ Python 3.10+. Zero pip deps.
 
 ## Auth
 
-1. Log into https://subscription.cookunity.com in Chrome.
-2. Open DevTools → Network → record while you click around the menu.
-3. Right-click the network panel → **Save all as HAR with content**.
-4. Save as `~/Downloads/subscription.cookunity.com.har` (or point `CU_HAR` at it).
+CookUnity uses Auth0 (with Google OAuth, captcha, etc.) so there's no clean
+username/password flow we can automate. You grab a bearer JWT once from your browser
+and save it; the token lasts ~24h.
 
-The script finds the most recent bearer token in the HAR. The token lives ~24h; re-record
-the HAR when it dies. Or skip the HAR and set `CU_TOKEN` directly.
+```
+python3 cu.py auth           # prints step-by-step instructions
+python3 cu.py login 'eyJ...' # saves to ~/.config/cu.py/token (chmod 600)
+```
+
+The steps (same as `cu.py auth`):
+
+1. Log into https://subscription.cookunity.com in Chrome.
+2. Open DevTools (F12) → **Network** tab.
+3. Click any request to `/sdui-service/...` or `/subscription-back/graphql/user`.
+4. In **Request Headers**, copy the value of `authorization:` (long string starting
+   with `eyJ`, no `Bearer` prefix).
+5. `python3 cu.py login 'eyJ...'` — or `export CU_TOKEN='eyJ...'`.
+
+When the token expires, just repeat step 4 and run `login` again.
+
+### Why not automated login?
+
+- Auth0 + Google OAuth + captcha → no scriptable credential flow.
+- There's no session cookie to piggy-back on: auth is a JWT sent in the
+  `Authorization` header, not a cookie. The CookUnity cookies you see are
+  analytics (`@CU/TrackUuid` etc.) — the server rejects requests that only
+  carry those.
+- The refresh-token flow is iframe-based (silent auth) and can't be replayed
+  from a script without a real browser.
+
+A Playwright-based auto-login is the only realistic automation, and it's not
+worth the dependency for a tool that needs a token once a day.
 
 ## Usage
 

@@ -52,8 +52,13 @@ After that:
 - No dependencies. Stdlib only. If you need HTTP retry logic, write it inline with
   `urllib.request`.
 - No multi-file restructure. This is a single file on purpose.
-- No auto-refresh of the bearer token. Auth0 login is an interactive flow; don't try to
-  automate it. The script prints a warning when the token is expired — that's enough.
+- No auto-refresh of the bearer token. Auth0 + Google OAuth + captcha is not scriptable
+  without a real browser. The script prints a warning when the token is expired — that's
+  enough. When the user hits "token expired," direct them to `cu.py auth` for the DevTools
+  snippet instructions; don't try to scrape login pages.
+- No cookie-based auth. The CookUnity cookies (`@CU/TrackUuid` etc.) are analytics; the
+  server gates everything on the `Authorization: eyJ...` header. Don't try to read
+  Chrome's cookie jar — it won't have what you need.
 - No web scraping fallbacks. Everything goes through documented SDUI or GraphQL
   endpoints. If something breaks, update the query rather than scraping HTML.
 - No comments explaining what well-named code already says. The `Meal` dataclass is

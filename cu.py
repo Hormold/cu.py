@@ -10,6 +10,7 @@ Endpoints it talks to:
   POST /subscription-back/graphql/user                     (upcomingDays etc.)
 
 Commands:
+  login TOKEN        save a bearer JWT to ~/.config/cu.py/token (chmod 600)
   token              print bearer + expiry
   days               upcoming delivery days
   filters            show all available server-side filter values
@@ -25,8 +26,11 @@ Commands:
   remove DATE INV [--qty N]   remove meal from cart
   guide              print an agent-oriented usage guide (read this from a tool call)
 
+Auth:
+  Token lives in ~/.config/cu.py/token (chmod 600) after `cu.py login <jwt>`.
+  Or set CU_TOKEN='eyJ...' in env. Run `cu.py auth` for the how-to.
+
 Env:
-  CU_HAR     path to .har file (default ~/Downloads/subscription.cookunity.com.har)
   CU_TOKEN   override bearer token
 """
 
@@ -43,7 +47,6 @@ import urllib.request
 from dataclasses import dataclass, asdict, field
 from typing import Any, Iterable
 
-HAR_DEFAULT = os.path.expanduser("~/Downloads/subscription.cookunity.com.har")
 BASE = "https://subscription.cookunity.com"
 
 AGENT_GUIDE = """\
@@ -95,8 +98,8 @@ Heuristics that tend to work well:
   - Cutoff is 4 days before delivery (field `cutoff` on cart response). Don't try to
     mutate the cart past it.
 
-Token lives ~24h. When it dies: re-record the HAR (login + click around the menu page)
-or export CU_TOKEN from an active session.
+Token lives ~24h. Refresh: grab a fresh `authorization:` header value from
+DevTools and run `cu.py login <token>`. See `cu.py auth` for step-by-step.
 """
 
 
@@ -108,36 +111,53 @@ def _jwt_exp(tok: str) -> int:
     return json.loads(base64.urlsafe_b64decode(payload))["exp"]
 
 
+TOKEN_FILE = os.path.expanduser("~/.config/cu.py/token")
+
+AUTH_HELP = """\
+No CookUnity token found. Get one in 30 seconds:
+
+  1. Open https://subscription.cookunity.com in Chrome and log in.
+  2. Open DevTools (F12) → Network tab.
+  3. Click any request to `subscription.cookunity.com/sdui-service/...`
+     or `/subscription-back/graphql/user`.
+  4. In Request Headers, copy the long `authorization: eyJ...` value
+     (everything after "authorization: ", no "Bearer" prefix).
+  5. Either:
+       export CU_TOKEN='eyJ...'
+     or save it once:
+       cu.py login 'eyJ...'
+
+Tokens last ~24h. The script warns before using an expired one.
+"""
+
+
 def load_token() -> str:
     tok = os.environ.get("CU_TOKEN")
-    if tok:
-        return tok
-    har_path = os.environ.get("CU_HAR", HAR_DEFAULT)
-    if not os.path.exists(har_path):
-        sys.exit(f"no CU_TOKEN and no HAR at {har_path}")
-    with open(har_path) as f:
-        har = json.load(f)
-    # newest request with an authorization header wins
-    best: tuple[int, str] | None = None
-    for e in har["log"]["entries"]:
-        for h in e["request"]["headers"]:
-            if h["name"].lower() == "authorization" and h["value"].startswith("eyJ"):
-                tok = h["value"].removeprefix("Bearer ").strip()
-                ts = e.get("startedDateTime", "")
-                key = (ts, tok)
-                if best is None or key > best:
-                    best = key
-    if not best:
-        sys.exit(f"no bearer token found in {har_path}")
-    tok = best[1]
+    if not tok and os.path.exists(TOKEN_FILE):
+        tok = open(TOKEN_FILE).read().strip()
+    if not tok:
+        sys.exit(AUTH_HELP)
     exp = _jwt_exp(tok)
     if exp < time.time():
         print(
             f"# WARNING: token expired at {time.strftime('%F %T', time.localtime(exp))} — "
-            f"re-record HAR or set CU_TOKEN",
+            f"run `cu.py login <new-token>`",
             file=sys.stderr,
         )
     return tok
+
+
+def save_token(tok: str) -> None:
+    tok = tok.strip().removeprefix("Bearer ").strip()
+    if not tok.startswith("eyJ") or tok.count(".") != 2:
+        sys.exit("that doesn't look like a JWT (expected 'eyJ...' with two dots)")
+    _jwt_exp(tok)  # validate it parses
+    os.makedirs(os.path.dirname(TOKEN_FILE), exist_ok=True)
+    with open(TOKEN_FILE, "w") as f:
+        f.write(tok)
+    os.chmod(TOKEN_FILE, 0o600)
+    exp = _jwt_exp(tok)
+    print(f"saved to {TOKEN_FILE}  (expires {time.strftime('%F %T', time.localtime(exp))})")
 
 
 # ---------- http ----------
@@ -690,6 +710,8 @@ def build_parser() -> argparse.ArgumentParser:
     c = sp.add_parser("cart"); c.add_argument("date"); c.add_argument("--json", action="store_true")
 
     sp.add_parser("guide")
+    sp.add_parser("auth")
+    lg = sp.add_parser("login"); lg.add_argument("token")
     f = sp.add_parser("filters"); f.add_argument("--date", default=None)
     md = sp.add_parser("meal"); md.add_argument("ref"); md.add_argument("--json", action="store_true")
     ch = sp.add_parser("chef"); ch.add_argument("chef_id", type=int); ch.add_argument("--json", action="store_true")
@@ -789,6 +811,13 @@ def cmd_remove(args, token):
 
 def main():
     args = build_parser().parse_args()
+    # commands that don't need a loaded token
+    if args.cmd == "login":
+        save_token(args.token); return
+    if args.cmd == "auth":
+        print(AUTH_HELP); return
+    if args.cmd == "guide":
+        print(AGENT_GUIDE); return
     token = load_token()
     {
         "token": cmd_token,
