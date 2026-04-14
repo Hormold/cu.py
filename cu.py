@@ -2,7 +2,7 @@
 """
 CookUnity subscription API helper. Single-file, stdlib only.
 
-Auth: extracts the Bearer token from a .har file (or CU_TOKEN env).
+Auth: bearer JWT saved via `cu.py login <token>` or CU_TOKEN env. Run `cu.py auth`.
 Endpoints it talks to:
   GET  /sdui-service/view/menu/{date}/filters-result?...   (meal list, SDUI)
   GET  /sdui-service/web/view/menu/{date}/clustered-results (home swimlanes)

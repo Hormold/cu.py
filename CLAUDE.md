@@ -68,7 +68,7 @@ After that:
 ## Architecture sketch
 
 ```
-load_token()            ← reads HAR or CU_TOKEN env
+load_token()            ← reads ~/.config/cu.py/token or CU_TOKEN env
 _req() / gql()          ← thin urllib wrappers
 parse_meals()           ← turns SDUI PRODUCT_CARD nodes into Meal dataclass instances
 apply_filters() / pick() ← client-side filtering + ranking
@@ -83,7 +83,7 @@ The `Meal` dataclass is the stable public shape. Everything else is implementati
 
 SDUI responses are nested and noisy. When a field disappears:
 
-1. Re-record a HAR and diff the response shape.
+1. Capture a fresh request in DevTools and diff the response shape.
 2. Grep the production JS bundle for the new field name:
    `curl https://subscription.cookunity.com/static/js/main.*.js -o /tmp/cu.js`
    then `grep -E 'query \w+|mutation \w+' /tmp/cu.js` to find current ops.

@@ -1,8 +1,8 @@
 # cu.py — a tiny CookUnity CLI
 
 Single-file Python client for the CookUnity subscription app. No dependencies (stdlib
-only). Bring your own auth — the script pulls a bearer JWT out of a HAR file you export
-from your browser, or you set `CU_TOKEN` yourself.
+only). Bring your own auth — grab a bearer JWT from your browser's DevTools once and
+save it with `cu.py login`.
 
 This is **unofficial**, built by reverse-engineering the web app's network traffic. Nothing
 here is endorsed by or affiliated with CookUnity. Use it on your own account only.
